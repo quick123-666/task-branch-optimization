@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  task-branch:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: task-branch-optimization
+    restart: unless-stopped
+    working_dir: /app/webui
+    command: python -m uvicorn app:app --host 0.0.0.0 --port 8000
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - LITELLM_MODEL=${LITELLM_MODEL:-openai/gpt-4o-mini}
+      - TASK_BRANCH_DB_PATH=/app/data/task_branch.db
+      - MAX_FORK_DEPTH=${MAX_FORK_DEPTH:-3}
+      - MAX_BRANCHES=${MAX_BRANCHES:-5}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  data:
+  logs:

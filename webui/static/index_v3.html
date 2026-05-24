@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Branch Optimization v2.0 - 独立分支聊天</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --primary: #5a5fcf;
+            --primary-hover: #4a4fbf;
+            --success: #10a37f;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --bg-main: #f3f3f3;
+            --bg-white: #ffffff;
+            --bg-hover: #ececec;
+            --border: #e5e5e5;
+            --text-primary: #333333;
+            --text-secondary: #666666;
+            --text-muted: #999999;
+        }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-main);
+            color: var(--text-primary);
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .app {
+            display: flex;
+            height: 100vh;
+        }
+        
+        /* 左侧边栏 - 任务列表 */
+        .sidebar {
+            width: 280px;
+            background: var(--bg-white);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .logo {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--primary);
+            margin-bottom: 16px;
+        }
+        
+        .btn {
+            width: 100%;
+            padding: 12px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        
+        .btn:hover {
+            background: var(--primary-hover);
+        }
+        
+        .task-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+        
+        .task-item {
+            padding: 12px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            color: var(--text-secondary);
+            transition: all 0.2s;
+        }
+        
+        .task-item:hover {
+            background: var(--bg-hover);
+        }
+        
+        .task-item.active {
+            background: var(--primary);
+            color: white;
+        }
+        
+        /* 中间区域 - 分支列表 */
+        .branches-panel {
+            width: 320px;
+            background: var(--bg-white);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .branches-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+            font-size: 16px;
+            font-weight: 600;
+        }
+        
+        .branches-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+        }
+        
+        .branch-card {
+            background: white;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 12px;
+            border: 1px solid var(--border);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .branch-card:hover {
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+        
+        .branch-card.active {
+            border: 2px solid var(--primary);
+            background: linear-gradient(135deg, #667eea08 0%, #764ba208 100%);
+        }
+        
+        .branch-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        
+        .branch-name {
+            font-weight: 600;
+            font-size: 14px;
+        }
+        
+        .branch-status {
+            font-size: 12px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: 500;
+        }
+        
+        .branch-status.active { background: #dbeafe; color: #1e40af; }
+        .branch-status.completed { background: #d1fae5; color: #065f46; }
+        .branch-status.merged { background: #f3e8ff; color: #6b21a8; }
+        
+        .branch-meta {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+        
+        /* 右侧 - 聊天区域 */
+        .chat-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-white);
+        }
+        
+        .chat-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .chat-title {
+            font-size: 16px;
+            font-weight: 600;
+        }
+        
+        .chat-actions {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+        
+        .message {
+            margin-bottom: 16px;
+            display: flex;
+            gap: 12px;
+        }
+        
+        .message.user {
+            flex-direction: row-reverse;
+        }
+        
+        .message-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+        
+        .message.user .message-avatar {
+            background: var(--success);
+        }
+        
+        .message-content {
+            max-width: 70%;
+            padding: 12px 16px;
+            border-radius: 12px;
+            background: var(--bg-hover);
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        
+        .message.user .message-content {
+            background: var(--primary);
+            color: white;
+        }
+        
+        .message-time {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+        
+        .chat-input {
+            padding: 16px 20px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            gap: 12px;
+        }
+        
+        .chat-input textarea {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 14px;
+            resize: none;
+            font-family: inherit;
+        }
+        
+        .chat-input textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        
+        .send-btn {
+            padding: 12px 24px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: 500;
+            cursor: pointer;
+        }
+        
+        .send-btn:hover {
+            background: var(--primary-hover);
+        }
+        
+        .send-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        /* 空状态 */
+        .empty-state {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-muted);
+        }
+        
+        .empty-state-content {
+            text-align: center;
+        }
+        
+        .empty-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+        
+        /* 模态框 */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .modal.show {
+            display: flex;
+        }
+        
+        .modal-content {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            width: 500px;
+            max-width: 90%;
+        }
+        
+        .modal-header {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 16px;
+        }
+        
+        .form-group {
+            margin-bottom: 16px;
+        }
+        
+        .form-group label {
+            display: block;
+            font-size: 14px;
+            font-weight: 500;
+            margin-bottom: 8px;
+        }
+        
+        .form-group input,
+        .form-group textarea,
+        .form-group select {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 14px;
+            font-family: inherit;
+        }
+        
+        .form-actions {
+            display: flex;
+            gap: 12px;
+            justify-content: flex-end;
+            margin-top: 20px;
+        }
+        
+        .btn-secondary {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+        }
+        
+        .btn-secondary:hover {
+            background: var(--border);
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <!-- 左侧边栏 - 任务列表 -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">🌿 Task Branch v2.0</div>
+                <button class="btn" onclick="showNewTaskModal()">+ 新建任务</button>
+            </div>
+            <div class="task-list" id="task-list">
+                <!-- 任务列表动态渲染 -->
+            </div>
+        </div>
+        
+        <!-- 中间区域 - 分支列表 -->
+        <div class="branches-panel">
+            <div class="branches-header">
+                <span id="task-title">选择任务查看分支</span>
+            </div>
+            <div class="branches-list" id="branches-list">
+                <div class="empty-state">
+                    <div class="empty-state-content">
+                        <div class="empty-icon">🌱</div>
+                        <div>选择任务查看分支</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 右侧 - 聊天区域 -->
+        <div class="chat-panel">
+            <div class="chat-header" id="chat-header" style="display: none;">
+                <div class="chat-title" id="chat-title">选择分支开始对话</div>
+                <div class="chat-actions">
+                    <button class="btn btn-secondary" onclick="evaluateBranch()">评估</button>
+                    <button class="btn btn-secondary" onclick="forkBranch()">分叉</button>
+                    <button class="btn btn-secondary" onclick="mergeBranch()">合并</button>
+                </div>
+            </div>
+            <div class="chat-messages" id="chat-messages">
+                <div class="empty-state">
+                    <div class="empty-state-content">
+                        <div class="empty-icon">💬</div>
+                        <div>选择分支开始独立对话</div>
+                        <div style="font-size: 12px; margin-top: 8px; color: var(--text-muted);">
+                            每个分支有独立的聊天上下文
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="chat-input" id="chat-input" style="display: none;">
+                <textarea 
+                    id="message-input" 
+                    placeholder="输入消息... (Enter 发送, Shift+Enter 换行)"
+                    rows="3"
+                    onkeydown="handleKeyDown(event)"
+                ></textarea>
+                <button class="send-btn" id="send-btn" onclick="sendMessage()">
+                    发送
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 新建任务模态框 -->
+    <div class="modal" id="new-task-modal">
+        <div class="modal-content">
+            <div class="modal-header">新建任务</div>
+            <div class="form-group">
+                <label>任务描述</label>
+                <textarea 
+                    id="task-description" 
+                    rows="3" 
+                    placeholder="描述您的任务..."
+                ></textarea>
+            </div>
+            <div class="form-group">
+                <label>任务类型</label>
+                <select id="task-type">
+                    <option value="general">通用任务</option>
+                    <option value="code_optimization">代码优化</option>
+                    <option value="doc_generation">文档生成</option>
+                    <option value="data_analysis">数据分析</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>自动分叉数量</label>
+                <input type="number" id="max-branches" value="3" min="1" max="10">
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-secondary" onclick="hideNewTaskModal()">取消</button>
+                <button class="btn" onclick="createTask()">创建</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // 应用状态
+        const state = {
+            apiBase: 'http://localhost:8000/api',
+            currentTaskId: null,
+            currentBranchId: null,
+            tasks: [],
+            branches: []
+        };
+        
+        // 加载任务列表
+        async function loadTasks() {
+            try {
+                const response = await fetch(`${state.apiBase}/tasks`);
+                const data = await response.json();
+                state.tasks = Object.values(data.tasks || {});
+                renderTasks();
+            } catch (error) {
+                console.error('加载任务失败:', error);
+            }
+        }
+        
+        // 渲染任务列表
+        function renderTasks() {
+            const container = document.getElementById('task-list');
+            
+            if (state.tasks.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-content">
+                            <div class="empty-icon">📋</div>
+                            <div>暂无任务</div>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = state.tasks.map(task => `
+                <div class="task-item ${task.task_id === state.currentTaskId ? 'active' : ''}" 
+                     onclick="selectTask('${task.task_id}')">
+                    <div style="font-weight: 500;">${task.description || '任务 ' + task.task_id.substring(0, 8)}</div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
+                        ${task.branches?.length || 0} 个分支
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        // 选择任务
+        async function selectTask(taskId) {
+            state.currentTaskId = taskId;
+            state.currentBranchId = null;
+            
+            renderTasks();
+            await loadBranches(taskId);
+            clearChat();
+        }
+        
+        // 加载分支列表
+        async function loadBranches(taskId) {
+            try {
+                const response = await fetch(`${state.apiBase}/tasks/${taskId}`);
+                const task = await response.json();
+                
+                document.getElementById('task-title').textContent = 
+                    task.description || '任务 ' + taskId.substring(0, 8);
+                
+                state.branches = task.branches || [];
+                renderBranches();
+            } catch (error) {
+                console.error('加载分支失败:', error);
+            }
+        }
+        
+        // 渲染分支列表
+        function renderBranches() {
+            const container = document.getElementById('branches-list');
+            
+            if (state.branches.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-content">
+                            <div class="empty-icon">🌱</div>
+                            <div>暂无分支</div>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+            
+            // 按深度排序
+            const sorted = [...state.branches].sort((a, b) => (a.depth || 0) - (b.depth || 0));
+            
+            container.innerHTML = sorted.map(branch => `
+                <div class="branch-card ${branch.branch_id === state.currentBranchId ? 'active' : ''}"
+                     onclick="selectBranch('${branch.branch_id}')">
+                    <div class="branch-header">
+                        <div class="branch-name">
+                            ${branch.depth === 0 ? '🌳' : '🌿'} 
+                            ${branch.task_description || '分支 ' + branch.branch_id.substring(0, 8)}
+                        </div>
+                        <span class="branch-status ${branch.status}">${getStatusText(branch.status)}</span>
+                    </div>
+                    <div class="branch-meta">
+                        深度: ${branch.depth || 0} | 评分: ${branch.evaluation_score || '-'}
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        // 选择分支
+        async function selectBranch(branchId) {
+            state.currentBranchId = branchId;
+            
+            renderBranches();
+            await loadChatHistory(branchId);
+            showChatUI();
+        }
+        
+        // 加载聊天历史
+        async function loadChatHistory(branchId) {
+            try {
+                const response = await fetch(`${state.apiBase}/branches/${branchId}/chat`);
+                const data = await response.json();
+                
+                renderMessages(data.messages || []);
+            } catch (error) {
+                console.error('加载聊天历史失败:', error);
+                renderMessages([]);
+            }
+        }
+        
+        // 渲染消息
+        function renderMessages(messages) {
+            const container = document.getElementById('chat-messages');
+            
+            if (messages.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-content">
+                            <div class="empty-icon">💬</div>
+                            <div>开始对话</div>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = messages.map(msg => `
+                <div class="message ${msg.role}">
+                    <div class="message-avatar">
+                        ${msg.role === 'user' ? '👤' : '🤖'}
+                    </div>
+                    <div>
+                        <div class="message-content">${msg.content}</div>
+                        <div class="message-time">${formatTime(msg.timestamp)}</div>
+                    </div>
+                </div>
+            `).join('');
+            
+            // 滚动到底部
+            container.scrollTop = container.scrollHeight;
+        }
+        
+        // 显示聊天 UI
+        function showChatUI() {
+            const branch = state.branches.find(b => b.branch_id === state.currentBranchId);
+            
+            document.getElementById('chat-header').style.display = 'flex';
+            document.getElementById('chat-input').style.display = 'flex';
+            document.getElementById('chat-title').textContent = 
+                branch?.task_description || '分支 ' + state.currentBranchId.substring(0, 8);
+        }
+        
+        // 清空聊天
+        function clearChat() {
+            document.getElementById('chat-header').style.display = 'none';
+            document.getElementById('chat-input').style.display = 'none';
+            document.getElementById('chat-messages').innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-state-content">
+                        <div class="empty-icon">💬</div>
+                        <div>选择分支开始独立对话</div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // 发送消息
+        async function sendMessage() {
+            const input = document.getElementById('message-input');
+            const message = input.value.trim();
+            
+            if (!message || !state.currentBranchId) return;
+            
+            const sendBtn = document.getElementById('send-btn');
+            sendBtn.disabled = true;
+            sendBtn.textContent = '发送中...';
+            
+            try {
+                const response = await fetch(`${state.apiBase}/branches/${state.currentBranchId}/chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        task_id: state.currentTaskId,
+                        branch_id: state.currentBranchId,
+                        message: message
+                    })
+                });
+                
+                const data = await response.json();
+                
+                // 添加消息到界面
+                const container = document.getElementById('chat-messages');
+                const userMsg = {
+                    role: 'user',
+                    content: message,
+                    timestamp: new Date().toISOString()
+                };
+                const assistantMsg = data.message;
+                
+                // 如果是第一条消息，清空空状态
+                if (container.querySelector('.empty-state')) {
+                    container.innerHTML = '';
+                }
+                
+                // 添加用户消息
+                container.innerHTML += `
+                    <div class="message user">
+                        <div class="message-avatar">👤</div>
+                        <div>
+                            <div class="message-content">${userMsg.content}</div>
+                            <div class="message-time">${formatTime(userMsg.timestamp)}</div>
+                        </div>
+                    </div>
+                `;
+                
+                // 添加助手消息
+                container.innerHTML += `
+                    <div class="message assistant">
+                        <div class="message-avatar">🤖</div>
+                        <div>
+                            <div class="message-content">${assistantMsg.content}</div>
+                            <div class="message-time">${formatTime(assistantMsg.timestamp)}</div>
+                        </div>
+                    </div>
+                `;
+                
+                // 清空输入框
+                input.value = '';
+                
+                // 滚动到底部
+                container.scrollTop = container.scrollHeight;
+                
+            } catch (error) {
+                console.error('发送消息失败:', error);
+                alert('发送失败: ' + error.message);
+            } finally {
+                sendBtn.disabled = false;
+                sendBtn.textContent = '发送';
+            }
+        }
+        
+        // 键盘事件
+        function handleKeyDown(event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
+        }
+        
+        // 显示新建任务模态框
+        function showNewTaskModal() {
+            document.getElementById('new-task-modal').classList.add('show');
+        }
+        
+        // 隐藏新建任务模态框
+        function hideNewTaskModal() {
+            document.getElementById('new-task-modal').classList.remove('show');
+        }
+        
+        // 创建任务
+        async function createTask() {
+            const description = document.getElementById('task-description').value.trim();
+            const taskType = document.getElementById('task-type').value;
+            const maxBranches = parseInt(document.getElementById('max-branches').value);
+            
+            if (!description) {
+                alert('请输入任务描述');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${state.apiBase}/tasks`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        description,
+                        task_type: taskType,
+                        max_branches: maxBranches,
+                        auto_fork: true
+                    })
+                });
+                
+                const task = await response.json();
+                
+                hideNewTaskModal();
+                await loadTasks();
+                selectTask(task.task_id);
+                
+            } catch (error) {
+                console.error('创建任务失败:', error);
+                alert('创建失败: ' + error.message);
+            }
+        }
+        
+        // 辅助函数
+        function getStatusText(status) {
+            const map = {
+                'active': '活跃',
+                'completed': '已完成',
+                'merged': '已合并',
+                'pruned': '已剪枝'
+            };
+            return map[status] || status;
+        }
+        
+        function formatTime(timestamp) {
+            if (!timestamp) return '';
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+        }
+        
+        // 页面加载时初始化
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadTasks();
+        });
+    </script>
+</body>
+</html>

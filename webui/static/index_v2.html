@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Branch Optimization v2.0 - 任务分支系统</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --primary: #5a5fcf;
+            --primary-hover: #4a4fbf;
+            --success: #10a37f;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --bg-main: #f3f3f3;
+            --bg-white: #ffffff;
+            --bg-hover: #ececec;
+            --border: #e5e5e5;
+            --text-primary: #333333;
+            --text-secondary: #666666;
+            --text-muted: #999999;
+            --shadow: rgba(0, 0, 0, 0.04);
+        }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-main);
+            color: var(--text-primary);
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .app {
+            display: flex;
+            height: 100vh;
+        }
+        
+        /* 侧边栏 */
+        .sidebar {
+            width: 280px;
+            background: var(--bg-white);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .logo {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        
+        .new-task-btn {
+            width: 100%;
+            padding: 12px 16px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: background 0.2s;
+        }
+        
+        .new-task-btn:hover {
+            background: var(--primary-hover);
+        }
+        
+        .task-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+        
+        .task-item {
+            padding: 12px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            color: var(--text-secondary);
+            transition: background 0.2s;
+            margin-bottom: 4px;
+        }
+        
+        .task-item:hover {
+            background: var(--bg-hover);
+        }
+        
+        .task-item.active {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+            font-weight: 500;
+        }
+        
+        .task-item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+        
+        .task-status {
+            font-size: 11px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 500;
+        }
+        
+        .task-status.pending { background: #fef3c7; color: #92400e; }
+        .task-status.running { background: #dbeafe; color: #1e40af; }
+        .task-status.completed { background: #d1fae5; color: #065f46; }
+        
+        .task-branches-count {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+        
+        /* 主内容区 */
+        .main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-white);
+        }
+        
+        /* 任务详情头部 */
+        .task-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid var(--border);
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .task-title {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        
+        .task-meta {
+            font-size: 13px;
+            opacity: 0.9;
+            display: flex;
+            gap: 16px;
+        }
+        
+        /* 分支视图 */
+        .branches-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+        }
+        
+        .branches-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 16px;
+        }
+        
+        .branch-card {
+            background: var(--bg-white);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+            transition: all 0.2s;
+        }
+        
+        .branch-card:hover {
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            transform: translateY(-2px);
+        }
+        
+        .branch-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        
+        .branch-name {
+            font-size: 15px;
+            font-weight: 600;
+        }
+        
+        .branch-status {
+            font-size: 11px;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-weight: 500;
+        }
+        
+        .branch-status.active { background: #dbeafe; color: #1e40af; }
+        .branch-status.completed { background: #d1fae5; color: #065f46; }
+        .branch-status.merged { background: #e0e7ff; color: #3730a3; }
+        .branch-status.pruned { background: #fee2e2; color: #991b1b; }
+        
+        .branch-description {
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+            line-height: 1.5;
+        }
+        
+        .branch-metrics {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        
+        .metric {
+            text-align: center;
+            padding: 8px;
+            background: var(--bg-main);
+            border-radius: 6px;
+        }
+        
+        .metric-value {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--primary);
+        }
+        
+        .metric-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+        
+        .branch-actions {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .branch-btn {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid var(--border);
+            background: white;
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .branch-btn:hover {
+            background: var(--bg-hover);
+        }
+        
+        .branch-btn.primary {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+        
+        /* 合并结果卡片 */
+        .merge-result {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+        }
+        
+        .merge-result h3 {
+            font-size: 16px;
+            margin-bottom: 12px;
+        }
+        
+        .merge-result-content {
+            background: rgba(255,255,255,0.1);
+            padding: 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        
+        /* 空状态 */
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+        }
+        
+        .empty-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+        
+        .empty-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        
+        .empty-desc {
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+        
+        /* 模态框 */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .modal.show {
+            display: flex;
+        }
+        
+        .modal-content {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            width: 500px;
+            max-width: 90%;
+        }
+        
+        .modal-header {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 16px;
+        }
+        
+        .modal-body {
+            margin-bottom: 16px;
+        }
+        
+        .form-group {
+            margin-bottom: 16px;
+        }
+        
+        .form-label {
+            display: block;
+            font-size: 13px;
+            font-weight: 500;
+            margin-bottom: 6px;
+        }
+        
+        .form-input, .form-select, .form-textarea {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        
+        .form-textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+        
+        .modal-footer {
+            display: flex;
+            gap: 8px;
+            justify-content: flex-end;
+        }
+        
+        .btn {
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s;
+        }
+        
+        .btn-secondary {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+        }
+        
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background: var(--primary-hover);
+        }
+        
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .sidebar {
+                display: none;
+            }
+            
+            .branches-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <!-- 侧边栏 -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <span>⚡</span>
+                    <span>Task Branch</span>
+                </div>
+                <button class="new-task-btn" onclick="showNewTaskModal()">
+                    <span>+</span>
+                    <span>新建任务</span>
+                </button>
+            </div>
+            
+            <div class="task-list" id="task-list">
+                <div class="empty-state">
+                    <div class="empty-icon">📋</div>
+                    <div class="empty-title">暂无任务</div>
+                    <div class="empty-desc">点击上方按钮创建新任务</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 主内容区 -->
+        <div class="main">
+            <div class="task-header" id="task-header" style="display: none;">
+                <div class="task-title" id="task-title">任务标题</div>
+                <div class="task-meta">
+                    <span id="task-type">类型: 通用任务</span>
+                    <span id="task-created">创建时间: -</span>
+                </div>
+            </div>
+            
+            <div class="branches-container" id="branches-container">
+                <div class="empty-state">
+                    <div class="empty-icon">🌿</div>
+                    <div class="empty-title">任务分支系统</div>
+                    <div class="empty-desc">
+                        每个任务可以创建多个并行分支<br>
+                        系统会自动评估、早停、合并分支
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 新建任务模态框 -->
+    <div class="modal" id="new-task-modal">
+        <div class="modal-content">
+            <div class="modal-header">新建任务</div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">任务描述</label>
+                    <textarea class="form-textarea" id="task-description" placeholder="描述你要完成的任务..."></textarea>
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">任务类型</label>
+                    <select class="form-select" id="task-type-select">
+                        <option value="general">通用任务</option>
+                        <option value="code_optimization">代码优化</option>
+                        <option value="doc_generation">文档生成</option>
+                        <option value="data_analysis">数据分析</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">最大分支数</label>
+                    <select class="form-select" id="max-branches">
+                        <option value="3">3 个分支</option>
+                        <option value="5">5 个分支</option>
+                        <option value="7">7 个分支</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label style="display: flex; align-items: center; gap: 8px;">
+                        <input type="checkbox" id="auto-fork" checked>
+                        <span class="form-label" style="margin: 0;">自动分叉（推荐）</span>
+                    </label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="hideNewTaskModal()">取消</button>
+                <button class="btn btn-primary" onclick="createTask()">创建任务</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // 状态
+        const state = {
+            tasks: [],
+            currentTaskId: null,
+            apiBase: '/api'
+        };
+        
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            loadTasks();
+        });
+        
+        // 加载任务列表
+        async function loadTasks() {
+            try {
+                const response = await fetch(`${state.apiBase}/tasks`);
+                const tasks = await response.json();
+                state.tasks = tasks;
+                renderTaskList();
+            } catch (error) {
+                console.error('加载任务失败:', error);
+            }
+        }
+        
+        // 渲染任务列表
+        function renderTaskList() {
+            const container = document.getElementById('task-list');
+            
+            if (state.tasks.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">📋</div>
+                        <div class="empty-title">暂无任务</div>
+                        <div class="empty-desc">点击上方按钮创建新任务</div>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = state.tasks.map(task => `
+                <div class="task-item ${task.task_id === state.currentTaskId ? 'active' : ''}" 
+                     onclick="selectTask('${task.task_id}')">
+                    <div class="task-item-header">
+                        <span>${task.task_id.substring(0, 12)}...</span>
+                        <span class="task-status ${task.status}">${getStatusText(task.status)}</span>
+                    </div>
+                    <div class="task-branches-count">
+                        ${task.branches.length} 个分支
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        // 选择任务
+        async function selectTask(taskId) {
+            state.currentTaskId = taskId;
+            renderTaskList();
+            
+            try {
+                const response = await fetch(`${state.apiBase}/tasks/${taskId}`);
+                const task = await response.json();
+                renderTaskDetail(task);
+            } catch (error) {
+                console.error('加载任务详情失败:', error);
+            }
+        }
+        
+        // 渲染任务详情
+        function renderTaskDetail(task) {
+            const header = document.getElementById('task-header');
+            const container = document.getElementById('branches-container');
+            
+            // 显示头部
+            header.style.display = 'block';
+            document.getElementById('task-title').textContent = 
+                task.final_result?.merged_artifact || `任务 ${task.task_id.substring(0, 8)}`;
+            document.getElementById('task-type').textContent = `类型: ${task.task_id}`;
+            document.getElementById('task-created').textContent = 
+                `状态: ${getStatusText(task.status)}`;
+            
+            // 显示合并结果（如果有）
+            let mergeResultHtml = '';
+            if (task.final_result) {
+                mergeResultHtml = `
+                    <div class="merge-result">
+                        <h3>✨ 合并结果</h3>
+                        <div class="merge-result-content">
+                            策略: ${task.final_result.strategy || 'partial'}<br>
+                            合并分支数: ${task.merged_branches || task.branches.length}
+                        </div>
+                    </div>
+                `;
+            }
+            
+            // 渲染分支卡片
+            // 按深度排序：主分支（depth=0）在最上面，子分支在下面
+            const sortedBranches = task.branches.sort((a, b) => {
+                const depthA = a.depth || 0;
+                const depthB = b.depth || 0;
+                return depthA - depthB; // 深度小的在前
+            });
+            
+            const branchesHtml = sortedBranches.map(branch => `
+                <div class="branch-card" style="${branch.depth === 0 ? 'border: 2px solid var(--primary); background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);' : ''}">
+                    <div class="branch-header">
+                        <div class="branch-name">${branch.depth === 0 ? '🌳' : '🌿'} ${branch.task_description || `分支 ${branch.branch_id.substring(0, 8)}`}</div>
+                        <span class="branch-status ${branch.status}">${getBranchStatusText(branch.status)}</span>
+                    </div>
+                    
+                    <div class="branch-metrics">
+                        <div class="metric">
+                            <div class="metric-value">${branch.depth || 0}</div>
+                            <div class="metric-label">深度</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-value">${branch.evaluation_score || '-'}</div>
+                            <div class="metric-label">评分</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-value">${branch.cost || 0}</div>
+                            <div class="metric-label">成本($)</div>
+                        </div>
+                    </div>
+                    
+                    <div class="branch-actions">
+                        <button class="branch-btn" onclick="evaluateBranch('${task.task_id}', '${branch.branch_id}')">
+                            评估
+                        </button>
+                        ${branch.depth === 0 ? '' : `
+                            <button class="branch-btn" onclick="forkBranch('${task.task_id}', '${branch.branch_id}')">
+                                分叉
+                            </button>
+                        `}
+                        ${branch.status === 'active' ? `
+                            <button class="branch-btn primary" onclick="completeBranch('${task.task_id}', '${branch.branch_id}')">
+                                完成
+                            </button>
+                        ` : ''}
+                        ${branch.status === 'completed' || branch.status === 'active' ? `
+                            <button class="branch-btn" onclick="mergeSingleBranch('${task.task_id}', '${branch.branch_id}')" style="background: var(--success); color: white;">
+                                合并
+                            </button>
+                        ` : ''}
+                    </div>
+                </div>
+            `).join('');
+            
+            container.innerHTML = `
+                ${mergeResultHtml}
+                
+                <div style="margin-bottom: 16px; display: flex; gap: 8px;">
+                    <button class="btn btn-primary" onclick="addNewBranch('${task.task_id}')">
+                        + 添加分支
+                    </button>
+                    ${task.status !== 'completed' ? `
+                        <button class="btn btn-secondary" onclick="mergeTask('${task.task_id}')">
+                            合并所有分支
+                        </button>
+                        <button class="btn btn-secondary" onclick="triggerAutoMerge('${task.task_id}')">
+                            自动合并
+                        </button>
+                    ` : ''}
+                </div>
+                
+                <div class="branches-grid">
+                    ${branchesHtml}
+                </div>
+            `;
+        }
+        
+        // 创建任务
+        async function createTask() {
+            const description = document.getElementById('task-description').value.trim();
+            const taskType = document.getElementById('task-type-select').value;
+            const maxBranches = parseInt(document.getElementById('max-branches').value);
+            const autoFork = document.getElementById('auto-fork').checked;
+            
+            if (!description) {
+                alert('请输入任务描述');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${state.apiBase}/tasks`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        description,
+                        task_type: taskType,
+                        max_branches: maxBranches,
+                        auto_fork: autoFork
+                    })
+                });
+                
+                const task = await response.json();
+                
+                hideNewTaskModal();
+                await loadTasks();
+                selectTask(task.task_id);
+                
+            } catch (error) {
+                console.error('创建任务失败:', error);
+                alert('创建任务失败: ' + error.message);
+            }
+        }
+        
+        // 分叉分支
+        async function forkBranch(taskId, branchId) {
+            try {
+                const response = await fetch(`${state.apiBase}/branches/fork`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        task_id: taskId,
+                        branch_id: branchId
+                    })
+                });
+                
+                const result = await response.json();
+                await selectTask(taskId);
+                
+            } catch (error) {
+                console.error('分叉失败:', error);
+                alert('分叉失败: ' + error.message);
+            }
+        }
+        
+        // 评估分支
+        async function evaluateBranch(taskId, branchId) {
+            const milestone = prompt('输入里程碑信息:');
+            if (!milestone) return;
+            
+            try {
+                const response = await fetch(`${state.apiBase}/branches/${branchId}/evaluate`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        task_id: taskId,
+                        branch_id: branchId,
+                        milestone: { name: '用户评估', artifact: milestone }
+                    })
+                });
+                
+                const result = await response.json();
+                alert(`评估完成\n评分: ${result.evaluation.score}\n建议早停: ${result.should_stop ? '是' : '否'}`);
+                await selectTask(taskId);
+                
+            } catch (error) {
+                console.error('评估失败:', error);
+                alert('评估失败: ' + error.message);
+            }
+        }
+        
+        // 合并任务
+        async function mergeTask(taskId) {
+            const strategy = prompt('选择合并策略:\n- best: 选择最优分支\n- partial: 部分合并\n- fusion: 完全融合', 'partial');
+            if (!strategy) return;
+            
+            try {
+                const response = await fetch(`${state.apiBase}/tasks/${taskId}/merge`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        task_id: taskId,
+                        strategy: strategy
+                    })
+                });
+                
+                const result = await response.json();
+                alert(`合并完成!\n策略: ${result.merge_strategy}\n合并分支数: ${result.merged_branches}`);
+                await selectTask(taskId);
+                
+            } catch (error) {
+                console.error('合并失败:', error);
+                alert('合并失败: ' + error.message);
+            }
+        }
+        
+        // 完成分支
+        async function completeBranch(taskId, branchId) {
+            if (!confirm('确定要标记此分支为已完成吗？')) return;
+            
+            try {
+                const response = await fetch(`${state.apiBase}/branches/${branchId}/complete`, {
+                    method: 'POST'
+                });
+                
+                const result = await response.json();
+                alert('分支已标记为完成!');
+                await selectTask(taskId);
+                
+            } catch (error) {
+                console.error('完成失败:', error);
+                alert('完成失败: ' + error.message);
+            }
+        }
+        
+        // 添加新分支
+        async function addNewBranch(taskId) {
+            const description = prompt('输入新分支的描述:');
+            if (!description) return;
+            
+            try {
+                // 获取任务的主分支
+                const taskResponse = await fetch(`${state.apiBase}/tasks/${taskId}`);
+                const task = await taskResponse.json();
+                const mainBranch = task.branches.find(b => b.depth === 0);
+                
+                if (!mainBranch) {
+                    alert('未找到主分支');
+                    return;
+                }
+                
+                // 分叉主分支
+                const response = await fetch(`${state.apiBase}/branches/fork`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        task_id: taskId,
+                        branch_id: mainBranch.branch_id,
+                        reason: description
+                    })
+                });
+                
+                const result = await response.json();
+                
+                // 更新分支描述
+                alert(`新分支已创建!\n分支 ID: ${result.branch_id}`);
+                await selectTask(taskId);
+                
+            } catch (error) {
+                console.error('创建分支失败:', error);
+                alert('创建分支失败: ' + error.message);
+            }
+        }
+        
+        // 合并单个分支
+        async function mergeSingleBranch(taskId, branchId) {
+            // 先获取分支信息
+            const taskResponse = await fetch(`${state.apiBase}/tasks/${taskId}`);
+            const task = await taskResponse.json();
+            const branch = task.branches.find(b => b.branch_id === branchId);
+            
+            if (!branch) {
+                alert('未找到分支');
+                return;
+            }
+            
+            // 如果分支是活跃状态，先完成它
+            if (branch.status === 'active') {
+                if (!confirm('此分支尚未完成。是否先完成再合并？')) {
+                    return;
+                }
+                
+                // 先完成分支
+                await fetch(`${state.apiBase}/branches/${branchId}/complete`, {
+                    method: 'POST'
+                });
+            }
+            
+            // 执行合并
+            try {
+                const response = await fetch(`${state.apiBase}/tasks/${taskId}/merge`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        task_id: taskId,
+                        strategy: 'partial'
+                    })
+                });
+                
+                const result = await response.json();
+                alert(`合并完成!\n合并分支数: ${result.merged_branches}`);
+                await selectTask(taskId);
+                
+            } catch (error) {
+                console.error('合并失败:', error);
+                alert('合并失败: ' + error.message);
+            }
+        }
+        
+        // 触发自动合并
+        async function triggerAutoMerge(taskId) {
+            if (!confirm('确定要触发自动合并吗？\n系统会智能判断合并时机。')) return;
+            
+            try {
+                const response = await fetch(`${state.apiBase}/tasks/${taskId}/auto-merge`, {
+                    method: 'POST'
+                });
+                
+                const result = await response.json();
+                alert(`自动合并完成!\n合并分支数: ${result.merged_branches}`);
+                await selectTask(taskId);
+                
+            } catch (error) {
+                console.error('自动合并失败:', error);
+                alert('自动合并失败: ' + error.message);
+            }
+        }
+        
+        // 模态框控制
+        function showNewTaskModal() {
+            document.getElementById('new-task-modal').classList.add('show');
+        }
+        
+        function hideNewTaskModal() {
+            document.getElementById('new-task-modal').classList.remove('show');
+            document.getElementById('task-description').value = '';
+        }
+        
+        // 辅助函数
+        function getStatusText(status) {
+            const map = {
+                'pending': '等待中',
+                'running': '运行中',
+                'completed': '已完成',
+                'failed': '失败',
+                'cancelled': '已取消'
+            };
+            return map[status] || status;
+        }
+        
+        function getBranchStatusText(status) {
+            const map = {
+                'active': '活跃',
+                'completed': '完成',
+                'failed': '失败',
+                'merged': '已合并',
+                'pruned': '已剪枝'
+            };
+            return map[status] || status;
+        }
+    </script>
+</body>
+</html>

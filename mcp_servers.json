@@ -1,0 +1,10 @@
+{
+  "servers": {
+    "filesystem": {
+      "enabled": false,
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+      "comment": "启用后将 MCP 工具注册为 mcp_filesystem_*，需 Node.js"
+    }
+  }
+}

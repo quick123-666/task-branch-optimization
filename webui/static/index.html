@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0f">
+  <title>Task Branch · 多路分叉控制台</title>
+  <link rel="stylesheet" href="/static/css/app.css?v=34">
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- 顶栏：全局操作（Open WebUI 风格精简顶栏） -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="icon-btn mobile-only" id="btn-mobile-nav" aria-label="打开导航">☰</button>
+        <div class="brand">
+          <div class="brand-mark">TB</div>
+          <div class="brand-text">
+            <span class="brand-name">Task Branch</span>
+            <span class="brand-tag">多路分叉</span>
+          </div>
+        </div>
+      </div>
+      <div class="topbar-center" id="header-task">选择或创建任务</div>
+      <div class="topbar-right">
+        <button type="button" class="icon-btn" id="btn-inspector" title="分支检查器">◧</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-task" hidden>取消选择</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-merge" hidden>取消合并</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-merge" disabled>合并</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-new-task">+ 新建任务</button>
+        <span class="status-pill" id="status-badge">连接中</span>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Icon Rail（Hermes WebUI 风格） -->
+      <nav class="icon-rail scroll" aria-label="主导航">
+        <button type="button" class="rail-btn active" data-sidebar="tasks" title="任务列表">
+          <span class="rail-icon">📋</span><span class="rail-label">任务</span>
+        </button>
+        <button type="button" class="rail-btn" data-sidebar="branches" title="分支树">
+          <span class="rail-icon">🌿</span><span class="rail-label">分支</span>
+        </button>
+        <button type="button" class="rail-btn" data-sidebar="knowledge" title="知识库搜索">
+          <span class="rail-icon">📚</span><span class="rail-label">知识</span>
+        </button>
+        <p class="rail-divider" aria-hidden="true"></p>
+        <button type="button" class="rail-btn" data-sidebar="tools" title="Agent 工具">
+          <span class="rail-icon">🔧</span><span class="rail-label">工具</span>
+          <span class="rail-badge hidden" id="rail-badge-tools">0</span>
+        </button>
+        <button type="button" class="rail-btn" data-sidebar="skills" title="Skill 包">
+          <span class="rail-icon">⚡</span><span class="rail-label">Skill</span>
+          <span class="rail-badge hidden" id="rail-badge-skills">0</span>
+        </button>
+        <button type="button" class="rail-btn" data-sidebar="mcp" title="MCP 服务">
+          <span class="rail-icon">🔌</span><span class="rail-label">MCP</span>
+        </button>
+        <p class="rail-divider" aria-hidden="true"></p>
+        <button type="button" class="rail-btn" data-sidebar="scheduled" title="定时任务">
+          <span class="rail-icon">⏱</span><span class="rail-label">定时</span>
+          <span class="rail-badge hidden" id="rail-badge-scheduled">0</span>
+        </button>
+        <button type="button" class="rail-btn" data-sidebar="settings" title="系统配置">
+          <span class="rail-icon">⚙</span><span class="rail-label">配置</span>
+        </button>
+        <div class="rail-spacer"></div>
+        <button type="button" class="rail-btn rail-btn-action" data-action="new-task" title="新建任务">
+          <span class="rail-icon">➕</span><span class="rail-label">新建</span>
+        </button>
+        <button type="button" class="rail-btn rail-btn-action" data-action="inspector" title="分支检查器">
+          <span class="rail-icon">◧</span><span class="rail-label">检查</span>
+        </button>
+        <button type="button" class="rail-btn" id="btn-weather" title="天气查询">
+          <span class="rail-icon">🌤</span><span class="rail-label">天气</span>
+        </button>
+      </nav>
+
+      <!-- 左栏：任务 / 分支 / 知识 -->
+      <aside class="sidebar-panel" id="sidebar-panel">
+        <div class="sidebar-view active" id="sidebar-view-tasks">
+          <div class="panel-head">
+            <span>任务</span>
+            <span class="count-badge" id="task-count">0</span>
+          </div>
+          <input class="search-input" id="task-search" type="search" placeholder="搜索任务…">
+          <div class="panel-body scroll" id="task-list"></div>
+        </div>
+
+        <div class="sidebar-view" id="sidebar-view-branches">
+          <aside class="branch-panel" id="branch-panel">
+            <div class="panel-head">
+              <span>分支树</span>
+              <div class="head-actions">
+                <button class="btn btn-xs btn-secondary" id="btn-merge-tree" disabled>合并</button>
+                <button class="btn btn-xs btn-accent" id="btn-fork-tree" disabled>分叉</button>
+                <button class="btn btn-xs btn-ghost" id="btn-refresh" disabled>刷新</button>
+              </div>
+            </div>
+            <div class="branch-merge-hint" id="branch-merge-hint" hidden>勾选源分支 · 合并到当前选中分支</div>
+            <div class="panel-body scroll" id="branch-tree">
+              <div class="placeholder">← 选择任务查看分支</div>
+            </div>
+          </aside>
+        </div>
+
+        <div class="sidebar-view" id="sidebar-view-knowledge">
+          <div class="panel-head">
+            <span>知识库</span>
+            <span class="count-badge" id="knowledge-count">—</span>
+          </div>
+          <div class="knowledge-toolbar">
+            <input class="search-input" id="knowledge-search" type="search" placeholder="搜索 askdb…">
+            <select class="search-mode" id="knowledge-mode" title="搜索模式">
+              <option value="keyword">关键词</option>
+              <option value="hybrid">混合</option>
+              <option value="semantic">语义</option>
+            </select>
+          </div>
+          <div class="panel-body scroll knowledge-results" id="knowledge-results">
+            <div class="placeholder">输入关键词搜索知识库</div>
+          </div>
+        </div>
+
+        <div class="sidebar-view" id="sidebar-view-tools">
+          <div class="panel-head">
+            <span>Agent 工具</span>
+            <span class="count-badge" id="tools-count">—</span>
+          </div>
+          <div class="panel-body scroll resource-list" id="tools-list">
+            <div class="placeholder">加载工具列表…</div>
+          </div>
+        </div>
+
+        <div class="sidebar-view" id="sidebar-view-skills">
+          <div class="panel-head">
+            <span>Skill 包</span>
+            <span class="count-badge" id="skills-count">—</span>
+          </div>
+          <div class="panel-body scroll resource-list" id="skills-list">
+            <div class="placeholder">加载 Skill 包…</div>
+          </div>
+        </div>
+
+        <div class="sidebar-view" id="sidebar-view-mcp">
+          <div class="panel-head">
+            <span>MCP 服务</span>
+            <span class="count-badge" id="mcp-count">—</span>
+          </div>
+          <div class="panel-body scroll resource-list" id="mcp-list">
+            <div class="placeholder">加载 MCP 状态…</div>
+          </div>
+        </div>
+
+        <div class="sidebar-view" id="sidebar-view-scheduled">
+          <div class="panel-head">
+            <span>定时任务</span>
+            <div class="head-actions">
+              <span class="count-badge" id="sched-sidebar-count">0</span>
+              <button type="button" class="btn btn-xs btn-accent" id="btn-sched-sidebar-new">+ 新建</button>
+            </div>
+          </div>
+          <div class="panel-body scroll scheduled-sidebar-list" id="scheduled-sidebar-list">
+            <div class="placeholder">加载定时任务…</div>
+          </div>
+        </div>
+
+        <div class="sidebar-view" id="sidebar-view-settings">
+          <div class="panel-head">
+            <span>系统配置</span>
+            <div class="head-actions">
+              <a class="btn btn-xs btn-ghost" href="/api/docs" target="_blank" rel="noopener">API</a>
+              <button type="button" class="btn btn-xs btn-accent" id="btn-settings-save">保存</button>
+              <button type="button" class="btn btn-xs btn-secondary" id="btn-settings-refresh">刷新</button>
+            </div>
+          </div>
+          <div class="panel-body scroll settings-panel" id="settings-panel">
+            <div class="placeholder">加载配置…</div>
+          </div>
+        </div>
+      </aside>
+      <button type="button" class="sidebar-backdrop hidden" id="sidebar-backdrop" aria-hidden="true"></button>
+
+      <!-- 中栏：对话（Open WebUI 居中气泡） -->
+      <main class="chat-column">
+        <div class="chat-toolbar">
+          <div class="chat-toolbar-main">
+            <div class="chat-title" id="chat-title">分支对话</div>
+            <div class="chat-sub" id="chat-sub">选择分支开始探索</div>
+          </div>
+          <div class="toolbar-actions" id="toolbar-actions" hidden>
+            <button class="btn btn-xs btn-ghost" id="btn-branch-panel" title="分支树">分支</button>
+            <button class="btn btn-xs btn-secondary" id="btn-evaluate">评估</button>
+            <button class="btn btn-xs btn-accent" id="btn-fork">分叉</button>
+            <button class="btn btn-xs btn-ghost" id="btn-drawer" title="检查器">详情</button>
+          </div>
+        </div>
+
+        <div class="chat-scroll">
+          <div class="chat-area" id="chat-area">
+            <div class="hero" id="hero">
+              <div class="hero-icon">⎇</div>
+              <h2>并行探索，智能合并</h2>
+              <p>创建任务后，每个分支独立对话、评估与分叉，最终将最优方案合并到主分支。</p>
+              <div class="hero-actions">
+                <button class="btn btn-primary btn-large" id="hero-create">创建第一个任务</button>
+              </div>
+              <div class="hero-features">
+                <span>多路分叉</span><span>Agent 工具</span><span>自动合并</span><span>知识库</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Composer（Hermes 风格：输入区 + 底部控制条） -->
+        <div class="composer-shell" id="composer" hidden>
+          <div class="composer-card">
+            <textarea id="msg-input" rows="1" placeholder="输入消息… Enter 发送，Shift+Enter 换行"></textarea>
+            <div class="composer-footer">
+              <div class="composer-meta">
+                <span class="meta-chip" id="composer-model" title="模型">—</span>
+                <span class="meta-chip" id="composer-tools" title="Agent 工具">—</span>
+                <span class="meta-chip subtle" id="composer-branch">未选分支</span>
+              </div>
+              <div class="composer-actions">
+                <button type="button" class="btn btn-primary" id="btn-send">发送</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- 右栏：分支检查器（Hermes workspace 风格） -->
+      <aside class="inspector-panel" id="detail-drawer" aria-hidden="false">
+        <div class="inspector-head">
+          <div class="drawer-tabs">
+            <button type="button" class="drawer-tab active" data-tab="history">会话</button>
+            <button type="button" class="drawer-tab" data-tab="info">分支</button>
+            <button type="button" class="drawer-tab" data-tab="system">系统</button>
+          </div>
+          <button type="button" class="icon-btn" id="btn-drawer-close" aria-label="关闭">×</button>
+        </div>
+        <div class="inspector-body scroll" id="detail-panel">
+          <div class="placeholder">选中分支后显示详情</div>
+        </div>
+      </aside>
+      <button type="button" class="inspector-backdrop hidden" id="drawer-backdrop" aria-hidden="true"></button>
+    </div>
+
+    <!-- 天气浮层 -->
+    <div class="weather-popover hidden" id="weather-popover">
+      <div class="weather-popover-head">天气查询</div>
+      <input class="search-input" id="weather-city" type="search" placeholder="城市，如 北京" autocomplete="off">
+      <button type="button" class="btn btn-primary btn-sm" id="btn-weather-go">查询</button>
+      <div class="weather-result" id="weather-result">输入城市后查询</div>
+    </div>
+    <button type="button" class="drawer-backdrop hidden" id="branch-backdrop" aria-hidden="true"></button>
+  </div>
+
+  <!-- 弹窗（保留原有） -->
+  <div class="overlay" id="overlay-create" hidden>
+    <div class="modal" role="dialog" aria-labelledby="create-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="create-title">新建任务</h2>
+          <p class="modal-sub">描述目标，系统将创建并行探索分支</p>
+        </div>
+        <button class="modal-close" data-close="overlay-create" aria-label="关闭">×</button>
+      </div>
+      <form id="form-create">
+        <div class="modal-body">
+          <label class="form-label" for="input-desc">任务描述 <span class="required">*</span></label>
+          <textarea id="input-desc" class="form-control" rows="4" required
+            placeholder="例如：设计支持 Redis 缓存的 JWT 认证模块…"></textarea>
+          <div class="form-row">
+            <div class="form-col">
+              <label class="form-label" for="input-type">任务类型</label>
+              <select id="input-type" class="form-control"></select>
+            </div>
+            <div class="form-col">
+              <label class="form-label" for="input-branches">并行分支数</label>
+              <input id="input-branches" class="form-control" type="number" min="1" max="10" value="3">
+            </div>
+          </div>
+          <label class="form-check">
+            <input type="checkbox" id="input-auto-fork" checked>
+            <span>自动创建并行探索分支</span>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="overlay-create">取消</button>
+          <button type="submit" class="btn btn-primary" id="btn-create-submit">创建任务</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay-fork" hidden>
+    <div class="modal" role="dialog" aria-labelledby="fork-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="fork-title">创建子分支</h2>
+          <p class="modal-sub">从当前分支分叉，探索不同方案</p>
+        </div>
+        <button class="modal-close" data-close="overlay-fork" aria-label="关闭">×</button>
+      </div>
+      <form id="form-fork">
+        <div class="modal-body">
+          <div class="info-box" id="fork-parent-info"></div>
+          <label class="form-label" for="input-fork-desc">分支名称 / 策略描述</label>
+          <input id="input-fork-desc" class="form-control" type="text" placeholder="例如：方案 B · RS256">
+          <p class="form-hint">手动分叉会立即创建子分支。</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="overlay-fork">取消</button>
+          <button type="submit" class="btn btn-accent" id="btn-fork-submit">确认分叉</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay-merge" hidden>
+    <div class="modal" role="dialog" aria-labelledby="merge-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="merge-title">Git 式合并</h2>
+          <p class="modal-sub">将源分支合并到当前选中分支</p>
+        </div>
+        <button class="modal-close" data-close="overlay-merge" aria-label="关闭">×</button>
+      </div>
+      <form id="form-merge">
+        <div class="modal-body">
+          <div class="info-box" id="merge-target-info"></div>
+          <label class="form-label" for="input-strategy">合并策略</label>
+          <select id="input-strategy" class="form-control"></select>
+          <label class="form-label">源分支</label>
+          <div class="info-box" id="merge-list"></div>
+          <div class="result-box hidden" id="merge-result"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="overlay-merge">取消</button>
+          <button type="submit" class="btn btn-primary" id="btn-merge-submit">开始合并</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay-scheduled" hidden>
+    <div class="modal modal-wide" role="dialog" aria-labelledby="scheduled-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="scheduled-title">定时任务</h2>
+          <p class="modal-sub">间隔 / Cron / Webhook 触发</p>
+        </div>
+        <button class="modal-close" data-close="overlay-scheduled" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body scheduled-layout">
+        <form id="form-scheduled" class="scheduled-form">
+          <label class="form-label" for="sched-name">名称</label>
+          <input id="sched-name" class="form-control" type="text" required placeholder="例如：每小时进度检查">
+          <label class="form-label" for="sched-action">动作</label>
+          <select id="sched-action" class="form-control">
+            <option value="branch_chat">分支对话</option>
+            <option value="evaluate_branch">分支评估</option>
+            <option value="run_tool">运行工具</option>
+          </select>
+          <label class="form-label" for="sched-schedule-type">调度方式</label>
+          <select id="sched-schedule-type" class="form-control">
+            <option value="interval">固定间隔</option>
+            <option value="cron">Cron 表达式</option>
+            <option value="webhook">Webhook 触发</option>
+          </select>
+          <label class="form-label" for="sched-interval">间隔（分钟）</label>
+          <input id="sched-interval" class="form-control" type="number" min="1" max="10080" value="60">
+          <label class="form-label" for="sched-cron" id="sched-cron-label" hidden>Cron 表达式</label>
+          <input id="sched-cron" class="form-control" type="text" placeholder="0 9 * * *" hidden>
+          <div id="sched-fields-chat">
+            <label class="form-label" for="sched-message">消息内容</label>
+            <textarea id="sched-message" class="form-control" rows="3" placeholder="总结进展并给出建议"></textarea>
+          </div>
+          <div id="sched-fields-tool" hidden>
+            <label class="form-label" for="sched-tool">工具</label>
+            <select id="sched-tool" class="form-control"></select>
+            <label class="form-label" for="sched-tool-query">参数 query / city</label>
+            <input id="sched-tool-query" class="form-control" type="text" placeholder="搜索词或城市">
+          </div>
+          <p class="form-hint" id="sched-branch-hint">将作用于当前选中分支</p>
+          <label class="form-check">
+            <input type="checkbox" id="sched-run-now">
+            <span>创建后立即执行一次</span>
+          </label>
+          <button type="submit" class="btn btn-primary" id="btn-sched-submit">添加定时任务</button>
+        </form>
+        <div class="scheduled-list-wrap">
+          <div class="scheduled-list-head">已创建 <span class="count-badge" id="sched-count">0</span></div>
+          <div class="scheduled-list scroll" id="scheduled-list">
+            <div class="placeholder">暂无定时任务</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+  <div id="ctx-menu" class="ctx-menu" hidden role="menu"></div>
+  <script src="/static/js/app.js?v=34"></script>
+</body>
+</html>
