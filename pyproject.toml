@@ -7,7 +7,7 @@ name = "task-branch-optimization"
 version = "2.0.0"
 description = "多路分叉优化系统 - 通过并行探索多个方案并智能合并，找到最优解"
 authors = [
-    {name = "Your Name", email = "your.email@example.com"}
+    {name = "quick123-666", email = "1539489228@qq.com"}
 ]
 readme = "README.md"
 license = {text = "MIT"}
@@ -46,10 +46,10 @@ docs = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/yourusername/task-branch-optimization"
-Documentation = "https://github.com/yourusername/task-branch-optimization#readme"
-Repository = "https://github.com/yourusername/task-branch-optimization.git"
-Issues = "https://github.com/yourusername/task-branch-optimization/issues"
+Homepage = "https://github.com/quick123-666/task-branch-optimization"
+Documentation = "https://github.com/quick123-666/task-branch-optimization#readme"
+Repository = "https://github.com/quick123-666/task-branch-optimization.git"
+Issues = "https://github.com/quick123-666/task-branch-optimization/issues"
 
 [project.scripts]
 task-branch = "src.main:main"

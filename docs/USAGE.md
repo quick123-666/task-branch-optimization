@@ -26,7 +26,7 @@
 #### 1. 克隆仓库
 
 ```bash
-git clone https://github.com/yourusername/task-branch-optimization.git
+git clone https://github.com/quick123-666/task-branch-optimization.git
 cd task-branch-optimization
 ```
 

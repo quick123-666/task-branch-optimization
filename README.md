@@ -24,7 +24,7 @@ Task Branch Optimization 是一个受 `git worktree` 和 `AutoMerge` 启发的�
 
 ```bash
 # 克隆仓库
-git clone https://github.com/yourusername/task-branch-optimization.git
+git clone https://github.com/quick123-666/task-branch-optimization.git
 cd task-branch-optimization
 
 # 安装依赖
@@ -271,9 +271,9 @@ python -m pytest tests/test_integration.py -v
 
 ## 📧 联系方式
 
-- 作者: [Your Name]
-- 邮箱: [your.email@example.com]
-- 项目链接: [https://github.com/yourusername/task-branch-optimization](https://github.com/yourusername/task-branch-optimization)
+- 作者: [quick123-666](https://github.com/quick123-666)
+- 邮箱: [1539489228@qq.com](mailto:1539489228@qq.com)
+- 项目链接: [https://github.com/quick123-666/task-branch-optimization](https://github.com/quick123-666/task-branch-optimization)
 
 ---
 
